@@ -2,7 +2,7 @@ import math
 import numpy
 
 rng = numpy.random.default_rng()
-count = 10000
+count = 100
 learningRate = 0.5
 h = 0.01
 weight = 0
@@ -64,4 +64,6 @@ score = (sum/len(testResults))*100
 print(testingData)
 print(testResults)
 print(score)
+print(weight)
+print(bias)
 
