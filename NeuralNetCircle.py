@@ -2,9 +2,10 @@ import math
 import numpy
 
 rng = numpy.random.default_rng()
-numOfPoints = 100000
-numOfNeurons = 5
-learningRate = -0.3
+numOfPoints = 20000
+numOfNeurons = 80
+learningRate = -0.5
+batchSize = 4
 
 L1weights = rng.uniform(-1, 1, (numOfNeurons, 2))
 L2weights = rng.uniform(-1, 1, (1, numOfNeurons))
@@ -20,20 +21,33 @@ def neuronsCalc(inputs, weights, bias):
 def lossCalc(check, output):
     return (check - output)**2
 
-def dL_dwRow(A, N, x):
-    return ((-2 * (A-N) * N * (1-N)) * x).T
 
-def dL_dbCalc(A, N):
-    return -2 * (A-N) * N * (1-N)
 
-def dL_dlastN_Column(A, N, w):
-    return (-2 * (A-N) * N * (1-N)) * (w.T)
+def dL_dN_Column(A, N):
+    return -2 * (A-N)
+
+def dN_da_Column(N):
+    return N * (1-N)
 
 def dN_dw_Matrix(dL_dlastN, N, x):
-    return dL_dlastN * N * (1-N) @ (x.T)
+    return dL_dlastN * dN_da_Column(N) @ (x.T)
 
 def dN_db_Column(dL_dlastN, N):
-    return dL_dlastN * N * (1-N)
+    return dL_dlastN * dN_da_Column(N)
+
+def dL_dN_Column(A, N):
+    return -2 * (A-N)
+
+def dL_dwRow(A, N, x):
+    return dL_dN_Column(A, N) * dN_da_Column(N) * (x.T)
+
+def dL_dbCalc(A, N):
+    return dL_dN_Column(A, N) * dN_da_Column(N)
+
+def dL_dlastN_Column(A, N, w):
+    return dL_dN_Column(A, N) * dN_da_Column(N) * (w.T)
+
+
 
 allData = rng.uniform(-5, 5, (2,numOfPoints))
 Xs = allData[0, :]
@@ -48,32 +62,44 @@ ansTestingData = answers[cutoff:]
 
 # Train
 
-for i in range(cutoff):
-    x_y = trainingData[:, i:i+1]
-    answer = ansTrainingData[i]
-    L1neurons = neuronsCalc(x_y, L1weights, L1bias)
-    output = neuronsCalc(L1neurons, L2weights, L2bias)
+i = 0
+while i < cutoff:
+    n = 0
+    dL_dL2weights = 0
+    dL_dL2bias = 0
+    dL_dL1weights = 0
+    dL_dL1bias = 0
 
-    # Work out dL/dw for L2 weights
-    dL_dL2weights = dL_dwRow(answer, output, L1neurons)
+    while (n < batchSize) and (i < cutoff):
+        x_y = trainingData[:, i:i+1]
+        answer = ansTrainingData[i]
+        L1neurons = neuronsCalc(x_y, L1weights, L1bias)
+        output = neuronsCalc(L1neurons, L2weights, L2bias)
 
-    # Work out dL/db for last bias
-    dL_dL2bias = dL_dbCalc(answer, output)
+        # Accumalators
+        # Work out dL/dw for L2 weights
+        dL_dL2weights += dL_dwRow(answer, output, L1neurons)
 
-    # Work out dL/d(N-1) so we know what to change previous neuron weights and biases by
-    dL_dLastN = dL_dlastN_Column(answer, output, L2weights)
+        # Work out dL/db for last bias
+        dL_dL2bias += dL_dbCalc(answer, output)
 
-    # Work out dL/dw for L1 weights
-    dL_dL1weights =  dN_dw_Matrix(dL_dLastN, L1neurons, x_y)
+        # Work out dL/d(N-1) so we know what to change previous neuron weights and biases by
+        dL_dLastN = dL_dlastN_Column(answer, output, L2weights)
 
-    # Work out dL/db for L1 biases
-    dL_dL1bias = dN_db_Column(dL_dLastN, L1neurons)
+        # Work out dL/dw for L1 weights
+        dL_dL1weights +=  dN_dw_Matrix(dL_dLastN, L1neurons, x_y)
+
+        # Work out dL/db for L1 biases
+        dL_dL1bias += dN_db_Column(dL_dLastN, L1neurons)
+
+        n = n + 1
+        i = i + 1
 
     # Change all weights and biases
-    L1weights = L1weights + (learningRate * dL_dL1weights)
-    L1bias = L1bias + (learningRate * dL_dL1bias)
-    L2weights = L2weights + (learningRate * dL_dL2weights)
-    L2bias = L2bias + (learningRate * dL_dL2bias)
+    L1weights = L1weights + (learningRate * (dL_dL1weights/n))
+    L1bias = L1bias + (learningRate * (dL_dL1bias/n))
+    L2weights = L2weights + (learningRate * (dL_dL2weights/n))
+    L2bias = L2bias + (learningRate * (dL_dL2bias/n))
 
 # Test
 
