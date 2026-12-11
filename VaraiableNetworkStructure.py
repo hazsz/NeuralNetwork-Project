@@ -3,14 +3,17 @@ import numpy
 
 rng = numpy.random.default_rng()
 numOfPoints = 20000
-numOfNeurons = 80
-learningRate = -0.5
+networkStructure = [2, 80, 1]
+learningRate = -0.4
 batchSize = 4
 
-L1weights = rng.uniform(-1, 1, (numOfNeurons, 2))
-L2weights = rng.uniform(-1, 1, (1, numOfNeurons))
-L1bias = numpy.zeros((numOfNeurons, 1))
-L2bias = 0
+weights = []
+biases = []
+i = 0
+while i + 1 < len(networkStructure):
+    weights.append(rng.uniform(-1, 1, (networkStructure[i+1], networkStructure[i])))
+    biases.append(numpy.zeros((networkStructure[i+1], 1)))
+    i = i + 1
 
 def sigmoid(x):
     return 1/(1+(math.e**(-x)))
@@ -78,45 +81,48 @@ ansTestingData = answers[cutoff:]
 i = 0
 while i < cutoff:
     n = 0
-    dL_dL2weights = 0
-    dL_dL2bias = 0
-    dL_dL1weights = 0
-    dL_dL1bias = 0
+    dL_dweights = [0] * len(weights)
+    dL_dbiases = [0] * len(biases)
 
     while (n < batchSize) and (i < cutoff):
         x_y = trainingData[:, i:i+1]
         answer = ansTrainingData[i]
-        L1neurons = neuronsCalc(x_y, L1weights, L1bias)
-        output = neuronsCalc(L1neurons, L2weights, L2bias)
+        neurons = [x_y]
+        t = 1
+        while t < len(networkStructure):
+            neurons.append(neuronsCalc(neurons[t-1], weights[t-1], biases[t-1]))
+            t = t + 1
 
+        # Run Backpropogation
         # Accumalators (reset every batch)
-        # Work out dL/dw for L2 weights
-        dL_dL2weights += dL_dw_Matrix(answer, output, L1neurons)
-
-        # Work out dL/db for last bias
-        dL_dL2bias += dL_db_Column(answer, output)
-
-        # Work out dL/d(N-1) so we know what to change previous neuron weights and biases by
-        dL_dLastN = dL_dlastN_Column(answer, output, L2weights)
-
-        # Work out dL/dw for L1 weights
-        dL_dL1weights +=  (dN_dw_Matrix(L1neurons, x_y) * dL_dLastN)
-
-        # Work out dL/db for L1 biases
-        dL_dL1bias += (dN_db_Column(L1neurons) * dL_dLastN)
+        t = t - 1
+        while t > 0:
+            if t == len(networkStructure) - 1:
+                dL_dweights[-1] += dL_dw_Matrix(answer, neurons[-1], neurons[-2])
+                dL_dbiases[-1] += dL_db_Column(answer, neurons[-1])
+                dL_dlastN = dL_dlastN_Column(answer, neurons[-1], weights[-1])
+            else:
+                dL_dweights[t-1] += dN_dw_Matrix(neurons[t], neurons[t-1]) * dL_dlastN
+                dL_dbiases[t-1] += dN_db_Column(neurons[t]) * dL_dlastN
+                dL_dlastN = (dN_dlastN_Matrix(neurons[t], weights[t-1]).T) @ dL_dlastN
+            t = t - 1
 
         n = n + 1
         i = i + 1
 
     # Change all weights and biases
-    L1weights = L1weights + (learningRate * (dL_dL1weights/n))
-    L1bias = L1bias + (learningRate * (dL_dL1bias/n))
-    L2weights = L2weights + (learningRate * (dL_dL2weights/n))
-    L2bias = L2bias + (learningRate * (dL_dL2bias/n))
+    for a in range(len(weights)):
+        weights[a] = weights[a] + (learningRate * (dL_dweights[a]/n))
+        biases[a] = biases[a] + (learningRate * (dL_dbiases[a]/n))
 
 # Test
 
-networkAnswers = neuronsCalc(neuronsCalc(testingData, L1weights, L1bias), L2weights, L2bias)
+i = 0
+neurons = [testingData]
+while i < len(networkStructure)-1:
+    neurons.append(neuronsCalc(neurons[i], weights[i], biases[i]))
+    i = i + 1
+networkAnswers = neurons[-1]
 scoreArray = 1 - abs(ansTestingData - networkAnswers)
 sum = 0
 score = 0
